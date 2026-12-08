@@ -1,0 +1,24 @@
+{
+  "_comment": "All values are assumed model parameters, not measurements. Sizes in bytes, times in ns.",
+  "n_accesses": 1000000,
+  "seeds": [0, 1, 2],
+  "workloads": ["stable", "shifting"],
+  "policies": ["static", "access_count", "cost_aware"],
+  "base": {
+    "working_set_bytes": 67108864,
+    "fast_bytes": 16777216,
+    "page_bytes": 4096,
+    "local_ns": 100.0,
+    "remote_ns": 250.0,
+    "mig_fixed_ns": 1000.0,
+    "mig_bw_gbps": 10.0,
+    "observation_window": 10000,
+    "decision_interval": 1000
+  },
+  "sweeps": {
+    "fast_bytes": [4194304, 8388608, 16777216, 33554432],
+    "remote_ns": [150.0, 250.0, 400.0],
+    "mig_bw_gbps": [0.5, 2.0, 10.0, 40.0],
+    "page_bytes": [4096, 65536, 2097152]
+  }
+}

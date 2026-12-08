@@ -1,0 +1,202 @@
+# When Is Page Migration Worth It?
+
+Andrew Zheng | Advanced Computer Systems | Track B, Topic 3: Page Migration in Heterogeneous Memory | December 2026
+
+> **Draft.** All numbers below are **simulated** results from `results/results.csv`, using
+> **assumed** parameters and **synthetic** workloads. They are not measurements of real hardware.
+
+## Purpose
+
+Some computers have a small amount of fast memory and a larger amount of slower memory. Moving a
+popular page into fast memory makes later accesses faster, but moving the page takes time.
+This project asks: **when does moving a page save more time than the move costs?**
+
+I built a small simulator with two memory tiers and compared three policies:
+
+1. **Static:** pages stay where they start. This is the baseline.
+2. **Access-count:** every 1,000 accesses, swap the most-used remote pages with the least-used fast
+   pages, as long as the remote page was used more. It ignores the cost of moving.
+3. **Cost-aware:** the same candidates, but a swap happens only if the predicted time saved is
+   larger than the time to move both pages.
+
+Related work and the gap this project targets are in [docs/related_work.md](docs/related_work.md).
+The proposal is in [docs/proposal.md](docs/proposal.md).
+
+## How the simulator works
+
+The simulator (`src/pagemig/sim.py`) processes one memory access at a time.
+
+| Item | Value (assumed) |
+| --- | --- |
+| Working set | 64 MiB |
+| Fast memory | 16 MiB (25% of the working set) |
+| Page size | 4 KiB |
+| Fast (local) access | 100 ns |
+| Slow (remote, CXL-like) access | 250 ns |
+| Moving one page | 1,000 ns fixed + page size / 10 GB/s copy |
+| One swap (two pages move) | 2 × (1,000 + 410) = 2,819 ns for 4 KiB pages |
+| Observation window | last 10,000 accesses |
+| Decision interval | every 1,000 accesses |
+| Max swaps per decision | 8 |
+| Trace length | 1,000,000 accesses, seeds 0, 1, 2 |
+
+**Migration blocks.** When a policy swaps pages, the access that triggered the decision waits for
+the whole copy. That stall is added to that access's latency and to the total time. So
+`total time = access time + migration time`. Percentiles (p95, p99, p99.9) are computed over the
+per-access latencies including stalls.
+
+**Cost-aware rule.** For a remote page *h* and a fast page *c*, the policy assumes each page will
+keep the access rate it had in the last 10,000 accesses for the next 10,000 accesses:
+
+```
+benefit = (accesses of h in window − accesses of c in window) × (250 − 100) ns
+swap only if benefit > swap cost (2,819 ns)
+```
+The demoted page counts against the benefit because its future accesses become slow.
+
+**Workloads** (`src/pagemig/trace.py`). Both use a Zipf distribution (a few blocks get most
+accesses). Popular blocks are scattered randomly across the 64 MiB.
+- **Stable:** the same blocks stay popular for the whole trace.
+- **Shifting:** the trace has 4 phases and each phase picks new popular blocks.
+
+Every policy gets the same trace and the same seeded random starting placement.
+
+**Page size.** The trace is generated in 4 KiB blocks. For larger pages, blocks are grouped into
+pages (`page = block // blocks_per_page`). The working set (64 MiB), fast memory (16 MiB), and the
+access stream stay the same. Only the page size and therefore the copy cost change.
+
+## Correctness checks
+
+`tests/test_sim.py` (13 tests, all pass). Run with `python -m pytest -q`.
+
+- **Hand example:** fast memory holds page A, slow holds B, trace is B, B, B, B, swap cost 3,000 ns.
+  Static takes 4 × 250 = **1,000 ns**. Forcing a swap after the first access takes
+  250 + 3,000 + 100 + 100 + 100 = **3,550 ns**. The simulator gives both exactly.
+- That forced swap raises local accesses from 0% to 75% but is slower. This is the simplest
+  example of migration hurting.
+- Access-count makes that bad swap. Cost-aware refuses it (150 ns saved < 3,000 ns cost) and
+  takes 1,000 ns. With 100 accesses to B, cost-aware does swap and beats static.
+- On real traces: fast memory stays exactly full, total time equals access time plus migration
+  time, migration traffic equals 2 × swaps × page size, and traces and starting placements are
+  identical for every policy.
+
+## Results
+
+### 1. Base configuration
+
+![Base runtime](plots/base_runtime.png)
+
+| Workload | Policy | Time (ms) | Fast-memory accesses | Swaps | Traffic (MB) | Time migrating |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Stable | Static | 212.2 ± 5.0 | 25.2% | 0 | 0 | 0% |
+| Stable | Access-count | 155.6 ± 0.1 | 78.0% | 8,000 | 65.5 | 14.5% |
+| Stable | Cost-aware | 155.9 ± 1.3 | 62.9% | 89 | 0.7 | 0.2% |
+| Shifting | Static | 210.6 ± 3.7 | 26.3% | 0 | 0 | 0% |
+| Shifting | Access-count | 161.8 ± 0.1 | 73.9% | 8,000 | 65.5 | 13.9% |
+| Shifting | Cost-aware | 159.0 ± 0.4 | 61.2% | 303 | 2.5 | 0.5% |
+
+(± is the sample standard deviation over 3 seeds.)
+
+Both migration policies are about 25% faster than static. They get there differently.
+Access-count uses its full 8 swaps at every decision and spends about 14% of its time copying.
+Cost-aware makes about 1% as many swaps, keeps fewer accesses in fast memory, and ends up equally
+fast or slightly faster. On the shifting workload cost-aware swaps more (303 vs 89) because it has
+to react each time the popular pages change.
+
+**Tail latency.** p95 and p99 are 250 ns for every policy, which is just the remote latency.
+Stalls happen on only 1 in 1,000 accesses (one per decision), so they do not reach p99. They show
+up at p99.9 (272 ns for access-count) and in the maximum: one access waits about 22.8 µs when
+8 swaps happen together. With blocking migration, the cost lands as rare, very long stalls.
+
+### 2. Migration bandwidth: where migration hurts
+
+![Migration bandwidth sweep](plots/sweep_migration_bw.png)
+
+At 0.5 GB/s, access-count takes **286 ms**, which is **36% slower than static (211 ms)**, even
+though it serves 74% of accesses from fast memory compared with 26% for static. It spends 51% of
+its time copying pages. Cost-aware sees the higher cost and swaps only 30 times, taking 182 ms.
+More fast-memory accesses do not mean less time when moving pages is expensive.
+
+### 3. Page size
+
+![Page size sweep](plots/sweep_page_size.png)
+
+Larger pages cost more to copy, and because popular blocks are scattered, a large page mixes a
+few hot blocks with many cold ones. At 64 KiB, access-count is slower than static
+(268 vs 210 ms) and spends 45% of its time migrating. At 2 MiB it is 303 ms, and cost-aware makes
+**no** swaps at all, so it equals static (213 ms). Cost-aware is never worse than static here,
+because it only moves when it predicts a gain.
+
+### 4. Fast-memory capacity
+
+![Capacity sweep](plots/sweep_fast_capacity.png)
+
+With fast memory at 6.25% of the working set, static is slowest (241 ms) because only about 6% of
+accesses are fast. Migration helps most here (about 170 ms for both policies). As fast memory
+grows to 50%, static improves to 178 ms and the gap shrinks.
+
+### 5. Remote latency
+
+![Remote latency sweep](plots/sweep_remote_latency.png)
+
+When remote memory is only 150 ns, each move saves little per access. Access-count barely beats
+static (134 vs 137 ms) while cost-aware wins (124 ms). When remote memory is 400 ns, moving is
+worth more, and access-count is slightly better than cost-aware (189 vs 194 ms) because
+cost-aware is too cautious.
+
+## Conclusions
+
+- Migration is worth it when the time saved per access is large and moving a page is cheap.
+- A policy can raise the fraction of fast-memory accesses and still be slower, because it spends
+  too much time copying. This happened with access-count at low bandwidth and large pages.
+- Checking cost before moving avoided every case where migration hurt, at the price of being
+  slightly too cautious when remote memory is very slow.
+
+## Limitations
+
+- Synthetic traces with no spatial locality. Real programs often have it, which would help large
+  pages.
+- Single thread, blocking migration. Real systems copy pages in the background, which spreads the
+  cost out but uses memory bandwidth.
+- All latencies and costs are assumed. They are swept, but not calibrated to real CXL hardware.
+- Cost-aware predicts the future from the recent past. It reacts late after a phase change.
+- Reads and writes cost the same.
+
+## Failed ideas and observations
+
+- (Fill in. Example: access-count always used its full 8 swaps, because many tail pages have
+  access counts close to each other, so it keeps swapping pages that are almost equally popular.)
+
+## Next steps
+
+- Add spatial locality to the traces and repeat the page-size sweep.
+- Model background (non-blocking) migration that competes for bandwidth.
+- Vary the observation window and decision interval.
+- Calibrate latencies from a CXL characterization paper.
+
+## How to reproduce
+
+Run from `track-b-page-migration/` in Ubuntu/WSL:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python -m pytest -q                      # 13 tests
+python scripts/run_experiments.py        # about 3 minutes, writes results/results.csv
+python scripts/make_plots.py             # writes plots/*.png
+```
+
+| Path | Contents |
+| --- | --- |
+| `src/pagemig/` | simulator (`sim.py`), policies (`policies.py`), traces (`trace.py`) |
+| `configs/default.json` | all parameters and sweep values |
+| `scripts/` | experiment runner and plotting |
+| `tests/` | correctness checks |
+| `results/results.csv` | raw results, one row per run |
+| `plots/` | figures |
+| `docs/` | proposal, related work, AI-use note |
+
+## AI use
+
+See [docs/ai_use.md](docs/ai_use.md).

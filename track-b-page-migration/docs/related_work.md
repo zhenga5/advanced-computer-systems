@@ -48,8 +48,9 @@ linked page. Summaries describe each paper's abstract. Numbers quoted are the pa
    N. Agarwal, T. F. Wenisch. ASPLOS 2017.
    [DOI 10.1145/3037697.3037706](https://doi.org/10.1145/3037697.3037706).
    Manages page placement in a two-tier main memory without changing applications.
-   *(TODO: the DOI record has no abstract. Read the abstract on the ACM page and write this
-   summary yourself.)*
+   Uses huge pages and moves rarely used (cold) data to cheaper slow memory without changing
+   applications, while controlling how much each application slows down. (Described in the
+   first author's PhD thesis abstract, [Deep Blue](https://deepblue.lib.umich.edu/items/05053593-3f16-4016-955f-1d49421314cb/full).)
 
 ## Gap this project targets
 These systems are full implementations on real hardware with many interacting parts, so it is

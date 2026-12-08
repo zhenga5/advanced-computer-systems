@@ -12,10 +12,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-POLICIES = ["static", "access_count", "cost_aware"]
-LABEL = {"static": "Static", "access_count": "Access-count", "cost_aware": "Cost-aware"}
-COLOR = {"static": "#257de0", "access_count": "#f47230", "cost_aware": "#00b894"}
-MARKER = {"static": "o", "access_count": "s", "cost_aware": "^"}
+POLICIES = ["static", "access_count", "cost_aware", "oracle"]
+LABEL = {"static": "Static", "access_count": "Access-count", "cost_aware": "Cost-aware",
+         "oracle": "Oracle (reference)"}
+COLOR = {"static": "#257de0", "access_count": "#f47230", "cost_aware": "#00b894",
+         "oracle": "#f2a600"}
+MARKER = {"static": "o", "access_count": "s", "cost_aware": "^", "oracle": "D"}
+STYLE = {"oracle": "--"}
 WL = {"stable": "Stable locality", "shifting": "Shifting locality"}
 
 plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False,
@@ -36,16 +39,16 @@ def mean(agg, key, metric):
 
 
 def base_bars(agg, out):
-    fig, ax = plt.subplots(figsize=(7, 3.6))
-    x = np.arange(2); w = 0.26
+    fig, ax = plt.subplots(figsize=(7.5, 3.8))
+    x = np.arange(2); w = 0.2
     for i, p in enumerate(POLICIES):
         vals = [mean(agg, (wl, "base", "", p), "total_ns") / 1e6 for wl in WL]
-        bars = ax.bar(x + (i - 1) * w, vals, w - 0.02, color=COLOR[p], label=LABEL[p])
+        bars = ax.bar(x + (i - 1.5) * w, vals, w - 0.02, color=COLOR[p], label=LABEL[p])
         ax.bar_label(bars, fmt="%.0f", padding=2, fontsize=9)
     ax.set_xticks(x, list(WL.values()))
     ax.set_ylabel("Simulated time (ms), 1M accesses")
     ax.set_title("Base configuration: fast memory = 25% of working set", loc="left")
-    ax.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.12))
+    ax.legend(ncol=4, loc="upper center", bbox_to_anchor=(0.5, -0.12))
     fig.tight_layout(); fig.savefig(out / "base_runtime.png", dpi=160); plt.close(fig)
 
 
@@ -58,7 +61,8 @@ def sweep(agg, out, param, workload, xlabel, fname, xfmt=None, logx=False, secon
     for ax, (metric, ylabel, div) in zip(axes[0], panels):
         for p in POLICIES:
             ys = [mean(agg, (workload, param, v, p), metric) / div for v in vals]
-            ax.plot(xplot, ys, color=COLOR[p], marker=MARKER[p], ms=7, lw=2, label=LABEL[p])
+            ax.plot(xplot, ys, color=COLOR[p], marker=MARKER[p], ms=7, lw=2, label=LABEL[p],
+                    ls=STYLE.get(p, "-"))
         if logx: ax.set_xscale("log", base=2)
         ax.set_xticks(xplot, [f"{v:g}" for v in xplot])
         ax.minorticks_off()
@@ -82,6 +86,11 @@ def main():
     sweep(agg, out, "fast_bytes", "stable", "Fast memory (% of 64 MiB working set)",
           "sweep_fast_capacity.png", xfmt=lambda b: 100 * b / 2**26, logx=True, second=local)
     sweep(agg, out, "remote_ns", "stable", "Remote memory latency (ns)", "sweep_remote_latency.png")
+    swaps = ("swaps", "Swaps per run", 1)
+    sweep(agg, out, "observation_window", "shifting", "Observation window (accesses)",
+          "sweep_observation_window.png", logx=True, second=swaps)
+    sweep(agg, out, "decision_interval", "shifting", "Decision interval (accesses)",
+          "sweep_decision_interval.png", logx=True, second=swaps)
     print("plots written to", out)
 
 

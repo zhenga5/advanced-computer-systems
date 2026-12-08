@@ -15,6 +15,16 @@ I built a small simulator with two memory tiers and compared three policies:
    pages, as long as the remote page was used more. It ignores the cost of moving.
 3. **Cost-aware:** the same candidates, but a swap happens only if the predicted time saved is
    larger than the time to move both pages.
+   
+**Motivation.** CXL lets servers add memory capacity, but that memory is slower than local DRAM. Systems such as TPP [1] already move pages between tiers, so deciding *when* a move is worth it is a practical question.
+
+**Expected contribution.** A small, reproducible simulator with hand-checked tests, a comparison of the three policies, and sensitivity results that show where migration helps and where it hurts.
+
+**Scope.** A user-space Python simulator with synthetic traces, one access at a time, and blocking migration. Out of scope: Linux kernel changes, real CXL hardware, multiple threads, and background migration.
+
+**Risks.** Synthetic traces may not match real programs, and the timing parameters are assumed. To reduce this, I explain how the traces are built and sweep the key parameters instead of reporting a single number.
+
+**Metrics.** Total simulated time, fraction of accesses served from fast memory, number of swaps, migration traffic in bytes, fraction of time spent migrating, and p50/p95/p99/p99.9 per-access latency.
 
 ## Related work
 

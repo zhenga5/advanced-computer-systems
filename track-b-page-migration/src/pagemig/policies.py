@@ -72,7 +72,31 @@ class CostAware:
         return out
 
 
-POLICIES = {"static": Static, "access_count": AccessCount, "cost_aware": CostAware}
+class Oracle:
+    """Reference point, not a realizable policy. Uses the same rule as CostAware, but with
+    the *actual* number of accesses each page will receive in the next `horizon` accesses
+    instead of a prediction from the past. It shows how much of cost-aware's gap is caused
+    by imperfect prediction. (It is not a proven optimum: it still decides greedily, one
+    interval at a time, with the same 8-swap limit.)"""
+    name = "oracle"
+    needs_future = True
+
+    def __init__(self, max_swaps=8):
+        self.max_swaps = max_swaps
+
+    def decide(self, counts, in_fast, sim):
+        cfg = sim.cfg
+        future = sim.future_counts(cfg.observation_window)
+        gap = cfg.remote_ns - cfg.local_ns
+        out = []
+        for h, c in _candidates(future, in_fast, self.max_swaps):
+            if (future[h] - future[c]) * gap > cfg.swap_ns:
+                out.append((h, c))
+        return out
+
+
+POLICIES = {"static": Static, "access_count": AccessCount, "cost_aware": CostAware,
+            "oracle": Oracle}
 
 
 def make_policy(name, **kw):

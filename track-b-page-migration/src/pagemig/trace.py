@@ -42,7 +42,15 @@ def shifting(n_blocks, n_accesses, n_phases=4, alpha=1.0, seed=0):
     return out
 
 
-WORKLOADS = {"stable": stable, "shifting": shifting}
+def uniform(n_blocks, n_accesses, seed=0):
+    """No locality: every block is equally likely. Used as a strawman and to check the
+    simulator against theory (static placement should hit fast memory with probability
+    fast_bytes / working_set_bytes)."""
+    rng = np.random.default_rng(seed)
+    return rng.integers(0, n_blocks, n_accesses)
+
+
+WORKLOADS = {"stable": stable, "shifting": shifting, "uniform": uniform}
 
 
 def make_trace(name, n_blocks, n_accesses, seed=0, **kw):

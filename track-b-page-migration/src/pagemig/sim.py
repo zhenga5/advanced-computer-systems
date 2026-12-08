@@ -58,8 +58,14 @@ class Simulator:
         self.in_fast[np.asarray(initial_fast, dtype=np.int64)] = True
         assert self.in_fast.sum() <= cfg.fast_pages, "initial placement exceeds fast capacity"
 
+    def future_counts(self, horizon):
+        """Accesses per page in the next `horizon` accesses (used only by the oracle)."""
+        nxt = self._pages[self.i + 1 : self.i + 1 + horizon]
+        return np.bincount(nxt, minlength=self.cfg.n_pages)
+
     def run(self, pages):
         cfg = self.cfg
+        self._pages = pages
         n = len(pages)
         lat = np.empty(n)
         counts = np.zeros(cfg.n_pages, dtype=np.int64)

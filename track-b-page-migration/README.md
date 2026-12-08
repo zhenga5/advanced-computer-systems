@@ -2,9 +2,6 @@
 
 Andrew Zheng | Advanced Computer Systems | Track B, Topic 3: Page Migration in Heterogeneous Memory | December 2026
 
-> **Draft.** All numbers below are **simulated** results from `results/results.csv`, using
-> **assumed** parameters and **synthetic** workloads. They are not measurements of real hardware.
-
 ## Purpose
 
 Some computers have a small amount of fast memory and a larger amount of slower memory. Moving a
@@ -19,8 +16,13 @@ I built a small simulator with two memory tiers and compared three policies:
 3. **Cost-aware:** the same candidates, but a swap happens only if the predicted time saved is
    larger than the time to move both pages.
 
-Related work and the gap this project targets are in [docs/related_work.md](docs/related_work.md).
-The proposal is in [docs/proposal.md](docs/proposal.md).
+## Related work
+
+Tiered memory is already used in real systems. TPP [1] is a Linux mechanism from Meta that moves cold pages to CXL memory and brings hot pages back to local memory, with performance within 1% of using only local memory. Pond [2] pools CXL memory across servers in a cloud and predicts how much of each virtual machine's memory can be placed in the slower pool. Sun et al. [3] measured real CXL memory devices and found that they behave differently from the emulated CXL memory used in earlier studies.
+
+Other work focuses on finding hot pages and moving them cheaply. HeMem [4] finds hot pages by sampling CPU events and migrates them in the background between DRAM and Optane memory. Nimble [5] makes page migration in Linux over 15 times faster, which shows that the cost of moving a page can be reduced but is not free. Thermostat [6] manages page placement in a two-tier main memory without changing applications.
+
+**Gap.** These are full systems on real hardware with many interacting parts, so it is hard to see exactly when a single migration pays for itself. This project uses a small, controlled simulator to isolate that question: how migration cost, remote latency, fast-memory capacity, and page size decide whether migrating beats leaving pages where they are.
 
 ## How the simulator works
 
@@ -199,4 +201,14 @@ python scripts/make_plots.py             # writes plots/*.png
 
 ## AI use
 
-See [docs/ai_use.md](docs/ai_use.md).
+I used ChatGPT to help outline the project, discuss migration policies and experiment ideas, and organize instructions for my WSL environment. AI also helped with testing, interpreting the simulator’s behavior and results, and explaining the findings more clearly in the report.
+
+
+## References
+
+1. H. A. Maruf et al., "TPP: Transparent Page Placement for CXL-Enabled Tiered-Memory," ASPLOS 2023. [arXiv 2206.02878](https://arxiv.org/abs/2206.02878).
+2. H. Li et al., "Pond: CXL-Based Memory Pooling Systems for Cloud Platforms," ASPLOS 2023. [Microsoft Research](https://www.microsoft.com/en-us/research/publication/pond-cxl-based-memory-pooling-systems-for-cloud-platforms/).
+3. Y. Sun et al., "Demystifying CXL Memory with Genuine CXL-Ready Systems and Devices," MICRO 2023. [arXiv 2303.15375](https://arxiv.org/abs/2303.15375).
+4. A. Raybuck, T. Stamler, W. Zhang, M. Erez, S. Peter, "HeMem: Scalable Tiered Memory Management for Big Data Applications and Real NVM,"
+5. Z. Yan, D. Lustig, D. Nellans, A. Bhattacharjee, "Nimble Page Management for Tiered Memory Systems," ASPLOS 2019. [NVIDIA Research](https://research.nvidia.com/publication/2019-04_nimble-page-management-tiered-memory-systems).
+6. N. Agarwal, T. F. Wenisch, "Thermostat: Application-transparent Page Management for Two-tiered Main Memory," ASPLOS 2017. [DOI 10.1145/3037697.3037706](https://doi.org/10.1145/3037697.3037706).

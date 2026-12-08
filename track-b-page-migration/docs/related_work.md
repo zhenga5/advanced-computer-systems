@@ -34,7 +34,7 @@ linked page. Summaries describe each paper's abstract. Numbers quoted are the pa
    A user-level memory manager for DRAM plus Intel Optane non-volatile memory. It finds hot pages
    by sampling CPU events instead of scanning page tables, migrates pages in the background, and
    keeps write-heavy data in DRAM.
-   *(TODO: copy the author list from the first page of the PDF.)*
+    A. Raybuck, T. Stamler, W. Zhang, M. Erez, S. Peter. SOSP 2021. [Paper PDF](https://par.nsf.gov/servlets/purl/10337601),
 
 5. **Nimble Page Management for Tiered Memory Systems.**
    Z. Yan, D. Lustig, D. Nellans, A. Bhattacharjee. ASPLOS 2019.

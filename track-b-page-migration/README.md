@@ -166,9 +166,17 @@ cost-aware is too cautious.
 
 ## Failed ideas and observations
 
-- (Fill in. Example: access-count always used its full 8 swaps, because many tail pages have
-  access counts close to each other, so it keeps swapping pages that are almost equally popular.)
+- **First simulator version: migration made everything slower.** An earlier version decided migrations every 10,000 accesses over 16,384 pages and promoted any page that was accessed in the last interval. Most pages were touched only once or twice per interval, so the policies kept moving pages that were not actually popular. Every migration policy ended up slower than static placement, even on the stable workload, and a test I wrote expecting migration to beat static failed. This showed that a policy needs a way to ignore one-off accesses, which led to the cost-aware rule.
 
+- **Page size sweep that changed two things at once.** The first page-size sweep kept the number of pages fixed, so larger pages also meant a larger working set. The results could not be interpreted. I changed it so the working set (64 MiB) and fast memory (16 MiB) stay fixed in bytes and the same access stream is used for every page size.
+
+- **Expected migration stalls to show up in p95/p99. They did not.** p95 and p99 stayed at exactly 250 ns for every policy. Migration happens at most once per 1,000 accesses, so stalls affect at most 0.1% of accesses, which is below p99. I added p99.9 and maximum latency, where the stalls do appear (up to about 22.8 µs).
+
+- **Access-count churns.** Access-count used its full 8 swaps at every decision (8,000 swaps per run). Many pages in the Zipf tail have nearly equal access counts, so it keeps swapping pages that are almost equally popular, spending about 14% of its time copying for little benefit.
+
+- **Cost-aware is sometimes too cautious.** With 400 ns remote memory, cost-aware (194 ms) was slightly slower than access-count (189 ms). Its prediction assumes recent access counts continue, which undervalues swaps when the latency gap is large.
+
+- **The page-size study cannot show the benefit of large pages.** Popular blocks are scattered randomly, so a large page mixes a few hot blocks with many cold ones. At 2 MiB, cost-aware never migrates. Real programs usually have spatial locality, so this result is a limit of the synthetic trace, not a general conclusion about huge pages.
 ## Next steps
 
 - Add spatial locality to the traces and repeat the page-size sweep.
@@ -209,6 +217,6 @@ I used ChatGPT to help outline the project, discuss migration policies and exper
 1. H. A. Maruf et al., "TPP: Transparent Page Placement for CXL-Enabled Tiered-Memory," ASPLOS 2023. [arXiv 2206.02878](https://arxiv.org/abs/2206.02878).
 2. H. Li et al., "Pond: CXL-Based Memory Pooling Systems for Cloud Platforms," ASPLOS 2023. [Microsoft Research](https://www.microsoft.com/en-us/research/publication/pond-cxl-based-memory-pooling-systems-for-cloud-platforms/).
 3. Y. Sun et al., "Demystifying CXL Memory with Genuine CXL-Ready Systems and Devices," MICRO 2023. [arXiv 2303.15375](https://arxiv.org/abs/2303.15375).
-4. A. Raybuck, T. Stamler, W. Zhang, M. Erez, S. Peter, "HeMem: Scalable Tiered Memory Management for Big Data Applications and Real NVM,"
+4. A. Raybuck, T. Stamler, W. Zhang, M. Erez, S. Peter, "HeMem: Scalable Tiered Memory Management for Big Data Applications and Real NVM," SOSP 2021. [PDF](https://par.nsf.gov/servlets/purl/10337601).
 5. Z. Yan, D. Lustig, D. Nellans, A. Bhattacharjee, "Nimble Page Management for Tiered Memory Systems," ASPLOS 2019. [NVIDIA Research](https://research.nvidia.com/publication/2019-04_nimble-page-management-tiered-memory-systems).
 6. N. Agarwal, T. F. Wenisch, "Thermostat: Application-transparent Page Management for Two-tiered Main Memory," ASPLOS 2017. [DOI 10.1145/3037697.3037706](https://doi.org/10.1145/3037697.3037706).

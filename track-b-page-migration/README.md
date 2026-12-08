@@ -15,6 +15,7 @@ I built a small simulator with two memory tiers and compared three policies:
    pages, as long as the remote page was used more. It ignores the cost of moving.
 3. **Cost-aware:** the same candidates, but a swap happens only if the predicted time saved is
    larger than the time to move both pages.
+4. **Oracle (reference only):** the same rule as cost-aware, but using the *actual* number of future accesses instead of a prediction. It is not a realistic policy. It shows how much cost-aware loses by guessing the future from the past.
    
 **Motivation.** CXL lets servers add memory capacity, but that memory is slower than local DRAM. Systems such as TPP [1] already move pages between tiers, so deciding *when* a move is worth it is a practical question.
 
@@ -79,7 +80,7 @@ access stream stay the same. Only the page size and therefore the copy cost chan
 
 ## Correctness checks
 
-`tests/test_sim.py` (13 tests, all pass). Run with `python -m pytest -q`.
+`tests/test_sim.py` (22 tests, all pass). Run with `python -m pytest -q`.
 
 - **Hand example:** fast memory holds page A, slow holds B, trace is B, B, B, B, swap cost 3,000 ns.
   Static takes 4 × 250 = **1,000 ns**. Forcing a swap after the first access takes
@@ -91,6 +92,11 @@ access stream stay the same. Only the page size and therefore the copy cost chan
 - On real traces: fast memory stays exactly full, total time equals access time plus migration
   time, migration traffic equals 2 × swaps × page size, and traces and starting placements are
   identical for every policy.
+
+  - **Checks against theory.** With uniform traffic, static placement serves 25% of accesses from fast memory, which equals the fast-memory fraction, and averages 212.5 ns per access (0.25 × 100 + 0.75 × 250). With the stable Zipf trace, static's fast-memory fraction matches the value computed directly from the Zipf formula within 0.01, for both 4 KiB and 64 KiB pages.
+- **Uniform traffic.** Cost-aware never migrates, because no page is reliably hotter than another. Access-count still swaps and ends up slower than static.
+- **Oracle.** On B × 100 with a 40-access window, the oracle swaps right after the first access: 250 + 3,000 + 99 × 100 = 13,150 ns. Its view of the future matches the trace exactly.
+- **Decision interval.** The number of swaps never exceeds 8 per decision.
 
 ## Results
 
@@ -106,6 +112,8 @@ access stream stay the same. Only the page size and therefore the copy cost chan
 | Shifting | Static | 210.6 ± 3.7 | 26.3% | 0 | 0 | 0% |
 | Shifting | Access-count | 161.8 ± 0.1 | 73.9% | 8,000 | 65.5 | 13.9% |
 | Shifting | Cost-aware | 159.0 ± 0.4 | 61.2% | 303 | 2.5 | 0.5% |
+| Stable | Oracle | 155.7 ± 1.3 | 63.0% | 89 | 0.7 | 0.2% |
+| Shifting | Oracle | 158.2 ± 0.4 | 61.8% | 302 | 2.5 | 0.5% |
 
 (± is the sample standard deviation over 3 seeds.)
 
@@ -113,7 +121,9 @@ Both migration policies are about 25% faster than static. They get there differe
 Access-count uses its full 8 swaps at every decision and spends about 14% of its time copying.
 Cost-aware makes about 1% as many swaps, keeps fewer accesses in fast memory, and ends up equally
 fast or slightly faster. On the shifting workload cost-aware swaps more (303 vs 89) because it has
-to react each time the popular pages change.
+to react each time the popular pages change. The oracle is only 0.1 to 0.8 ms faster than cost-aware. 
+Knowing the future exactly barely helps, so cost-aware's prediction is not what holds it back. 
+Section 6 shows that the length of the observation window matters much more.
 
 **Tail latency.** p95 and p99 are 250 ns for every policy, which is just the remote latency.
 Stalls happen on only 1 in 1,000 accesses (one per decision), so they do not reach p99. They show
@@ -155,6 +165,16 @@ When remote memory is only 150 ns, each move saves little per access. Access-cou
 static (134 vs 137 ms) while cost-aware wins (124 ms). When remote memory is 400 ns, moving is
 worth more, and access-count is slightly better than cost-aware (189 vs 194 ms) because
 cost-aware is too cautious.
+
+### 6. Observation window and decision interval
+
+![Observation window sweep](plots/sweep_observation_window.png)
+
+The observation window is how many recent accesses the policies count. Cost-aware also uses it as its prediction horizon: it assumes a page's recent count will repeat over the next window. With a short window (2,000 accesses), counts are small, almost no swap looks worth 2,819 ns, and cost-aware makes only 19 to 65 swaps, ending up slower than access-count (172 to 174 ms vs 161 to 168 ms). With a long window (50,000 accesses), more swaps pass the test, and cost-aware becomes the fastest policy: 149.0 ms on the shifting workload and 142.7 ms on the stable workload. The oracle follows the same pattern, which confirms that the horizon, not the prediction, is the main limit.
+
+![Decision interval sweep](plots/sweep_decision_interval.png)
+
+The decision interval is how often policies may swap. Deciding every 250 accesses makes access-count **slower than static** (222 to 225 ms vs about 211 ms): it makes 32,000 swaps and spends about 40% of its time copying. This is another case where migration hurts. Deciding every 4,000 accesses limits access-count to 2,000 swaps, and it becomes the fastest policy (143.6 ms stable, 154.0 ms shifting). Cost-aware stays between 155 and 161 ms at every interval, because its cost check, not the interval, limits how often it swaps.
 
 ## Conclusions
 

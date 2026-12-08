@@ -215,7 +215,7 @@ python scripts/make_plots.py             # writes plots/*.png
 | `tests/` | correctness checks |
 | `results/results.csv` | raw results, one row per run |
 | `plots/` | figures |
-| `docs/` | proposal, related work, AI-use note |
+| `docs/` | related work notes |
 
 ## AI use
 

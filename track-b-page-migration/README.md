@@ -239,7 +239,7 @@ python scripts/make_plots.py             # writes plots/*.png
 
 ## AI use
 
-I used ChatGPT to help outline the project, discuss migration policies and experiment ideas, and organize instructions for my WSL environment. AI also helped with testing, interpreting the simulator’s behavior and results, and explaining the findings more clearly in the report.
+ChatGPT helped to outline the project, discuss migration policies and experiment ideas, and organize instructions for my WSL environment. AI also helped with testing and edit the structure of the tests to fit the assignment's rubric more accurately, interpreted the simulator’s behavior and results, and explained the findings more clearly in the report. Also helped generate and analyze the plots/results when proven difficult. Additionally helped in the writing and phrasing of the report as conveying the results proved to be difficult and made edits to fit the standards and requirements of the assignment.
 
 
 ## References

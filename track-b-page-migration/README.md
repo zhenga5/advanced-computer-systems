@@ -33,7 +33,7 @@ Tiered memory is already used in real systems. TPP [1] is a Linux mechanism from
 
 Other work focuses on finding hot pages and moving them cheaply. HeMem [4] finds hot pages by sampling CPU events and migrates them in the background between DRAM and Optane memory. Nimble [5] makes page migration in Linux over 15 times faster, which shows that the cost of moving a page can be reduced but is not free. Thermostat [6] works with huge pages, moving rarely used (cold) data to cheaper slow memory while keeping each application's slowdown under control.
 
-**Gap.** These are full systems on real hardware with many interacting parts, so it is hard to see exactly when a single migration pays for itself. This project uses a small, controlled simulator to isolate that question: how migration cost, remote latency, fast-memory capacity, and page size decide whether migrating beats leaving pages where they are.
+These are full systems on real hardware with many interacting parts, so it is hard to see exactly when a single migration pays for itself. This project uses a small, controlled simulator to isolate that question: how migration cost, remote latency, fast-memory capacity, and page size decide whether migrating beats leaving pages where they are.
 
 ## How the simulator works
 
